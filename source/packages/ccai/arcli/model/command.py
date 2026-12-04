@@ -325,6 +325,12 @@ class Command:
             callargs.append(context)
             context_handled = True
 
+        # The same Command object is parsed once per invocation; clear the tokens left by
+        # the previous parse so options and arguments start from their defaults.
+        fobj: Union[ArgField, OptionField]
+        for fobj in self._parameter_fields.values():
+            fobj.reset_token()
+
         parameter_table = parser.parse_parameters_for_command(self, context)
 
         for argn in argnames:

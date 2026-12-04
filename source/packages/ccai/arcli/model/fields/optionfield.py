@@ -311,3 +311,17 @@ class OptionField:
                 self._token = token
 
         return
+
+    def reset_token(self):
+        """
+            Clear any token stored by a previous parse so the field starts empty.
+
+            Command objects are long lived (decorated functions, ``CliRunner`` in tests), so
+            the tokens of one invocation must not leak into the next one.  Simple options go
+            back to ``None``; multiple and counter options go back to an empty list.
+        """
+        self._token = None
+        if self._mode == OptionMode.Multiple or self._mode == OptionMode.Counter:
+            self._token = []
+
+        return

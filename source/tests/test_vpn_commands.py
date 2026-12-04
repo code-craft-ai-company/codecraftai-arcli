@@ -18,6 +18,7 @@ setup_mocks.install_mocks()
 from ccai.arcli import CliRunner, decorators
 from ccai.arcli.commands.vpn import register_vpn_commands
 from ccai.arcli.commands.vpn import providerresolver
+from ccai.arcli.commands.vpn.mintauthkeycommand import _write_authkey_to_restricted_file
 
 
 @dataclass
@@ -150,6 +151,49 @@ class TestVpnCommands(unittest.TestCase):
             # POSIX permission bits; Windows has no equivalent mode to assert on.
             file_mode = stat.S_IMODE(os.stat(out_path).st_mode)
             self.assertEqual(file_mode, stat.S_IRUSR | stat.S_IWUSR)
+        return
+
+    @unittest.skipIf(platform.system() == "Windows", "POSIX permission bits; Windows has no equivalent mode")
+    def test_mint_authkey_existing_world_readable_file_is_restricted(self) -> None:
+        # Regression for MYT-207: os.open's mode only applies on creation, so a
+        # pre-existing 0644 --out-file kept its mode and exposed the secret.
+        import os
+        import stat
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            out_path = os.path.join(tmp_dir, "authkey.txt")
+            with open(out_path, "w") as fhandle:
+                fhandle.write("placeholder\n")
+            os.chmod(out_path, 0o644)
+
+            _write_authkey_to_restricted_file(path=out_path, key="tskey-auth-SECRET")
+
+            file_mode = stat.S_IMODE(os.stat(out_path).st_mode)
+            self.assertEqual(file_mode, stat.S_IRUSR | stat.S_IWUSR, msg="existing file kept mode %o" % file_mode)
+        return
+
+    @unittest.skipIf(platform.system() == "Windows", "creating symlinks needs extra privileges on Windows")
+    def test_mint_authkey_out_file_symlink_is_not_followed(self) -> None:
+        # Regression for MYT-207: a symlinked --out-file must not route the
+        # secret into the (possibly world-readable) link target.
+        import os
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            target_path = os.path.join(tmp_dir, "victim.txt")
+            with open(target_path, "w") as fhandle:
+                fhandle.write("")
+            os.chmod(target_path, 0o666)
+            link_path = os.path.join(tmp_dir, "authkey.txt")
+            os.symlink(target_path, link_path)
+
+            with self.assertRaises(OSError):
+                _write_authkey_to_restricted_file(path=link_path, key="tskey-auth-SECRET")
+
+            with open(target_path, "r") as fhandle:
+                content = fhandle.read()
+            self.assertNotIn("tskey-auth-SECRET", content, msg="secret was written through the symlink")
         return
 
     def test_mint_authkey_unknown_provider_rejected(self) -> None:

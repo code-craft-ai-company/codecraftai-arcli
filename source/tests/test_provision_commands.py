@@ -187,6 +187,17 @@ class TestProvisionCommands(unittest.TestCase):
         self.assertEqual(self._engine.apply.call_count, 1)
         return
 
+    def test_apply_bad_format_rejected_before_apply(self) -> None:
+        # Regression for MYT-703: an unknown --format used to be rejected only
+        # after engine.apply() had already changed resources.
+        root = _make_root()
+        runner = CliRunner()
+        result = runner.invoke(root, args=["provision", "apply", "--confirm", "--format=table", self._spec_path])
+        self.assertEqual(result.exit_code, 2)
+        self.assertIn("Unknown --format 'table'", result.stderr)
+        self.assertEqual(self._engine.apply.call_count, 0, msg="resources were applied before --format was validated")
+        return
+
     # -- destroy -------------------------------------------------------------
 
     def test_destroy_with_confirm_calls_destroy(self) -> None:
@@ -235,6 +246,42 @@ class TestProvisionCommands(unittest.TestCase):
         import json
         parsed = json.loads(result.stdout.strip())
         self.assertIn("aws-lab", parsed)
+        return
+
+
+class TestDefaultEngineFactory(unittest.TestCase):
+    """
+        Regression for MYT-327 (interim fix): without an installed factory the
+        default build_engine() raised an opaque schema error from an empty
+        registry.  It now raises a ConfigurationError naming what is missing.
+    """
+
+    def setUp(self) -> None:
+        enginefactory.set_engine_factory(factory=None)
+        return
+
+    def test_default_factory_raises_configuration_error_naming_set_engine_factory(self) -> None:
+        from ccai.errors.exceptions import ConfigurationError
+
+        with self.assertRaises(ConfigurationError) as ctx:
+            enginefactory.build_engine(spec=SAMPLE_SPEC)
+
+        err_text = str(ctx.exception)
+        self.assertIn("set_engine_factory", err_text)
+        self.assertIn("aws", err_text)
+        return
+
+    def test_default_factory_error_reaches_the_cli_caller(self) -> None:
+        # ConfigurationError derives from BaseException and is never caught by
+        # CliRunner: it ends the run.
+        from ccai.errors.exceptions import ConfigurationError
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            spec_path = _write_spec(tmpdir=tmp_dir, payload=SAMPLE_SPEC)
+            root = _make_root()
+            runner = CliRunner()
+            with self.assertRaises(ConfigurationError):
+                runner.invoke(root, args=["provision", "plan", spec_path])
         return
 
 

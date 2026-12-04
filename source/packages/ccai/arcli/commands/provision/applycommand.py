@@ -19,7 +19,7 @@ from ccai.arcli.commands.common.aspectsfactory import (
     build_default_provisioning_aspects,
 )
 from ccai.arcli.commands.provision.enginefactory import build_engine
-from ccai.arcli.commands.provision.renderers import render_plan, render_result
+from ccai.arcli.commands.provision.renderers import ALLOWED_FORMATS, render_plan, render_result
 from ccai.arcli.commands.provision.specloader import load_provisioning_spec
 
 
@@ -54,6 +54,14 @@ def _apply_body(spec_path: str, format: str, confirm: bool, dry_run: bool):
         :param confirm: When True skip interactive confirmation.
         :param dry_run: When True render the plan and exit.
     """
+    # Validate the output format before anything is applied, so a typo in
+    # --format cannot leave resources changed with no rendered result.
+    if format not in ALLOWED_FORMATS:
+        sys.stderr.write(
+            "Unknown --format '{}'.  Allowed: {}\n".format(format, ", ".join(ALLOWED_FORMATS))
+        )
+        sys.exit(2)
+
     try:
         spec = load_provisioning_spec(spec_path=spec_path)
     except FileNotFoundError as ferr:

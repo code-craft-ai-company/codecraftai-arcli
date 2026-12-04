@@ -27,9 +27,10 @@ class BooleanParameter(ParameterBase[bool]):
             
             # Handle string values
             if isinstance(cval, str):
-                if cval.startswith('"') and cval.endswith('"'):
-                    cval = cval[1:-1]
-                elif cval.startswith("'") and cval.endswith("'"):
+                # Only a value WRAPPED in matching quotes is unwrapped.  A
+                # lone quote character satisfies startswith AND endswith on
+                # its own, and [1:-1] would silently turn it into ''.
+                if len(cval) >= 2 and cval[0] == cval[-1] and cval[0] in ('"', "'"):
                     cval = cval[1:-1]
 
                 cval = cval.lower()
