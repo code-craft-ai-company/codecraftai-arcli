@@ -13,6 +13,8 @@ import sys
 from ccai.errors.exceptions import SemanticError
 
 from ccai.arcli.model.parameters.booleanparameter import BooleanParameter
+from ccai.arcli.model.parameters.integerparameter import IntegerParameter
+from ccai.arcli.model.parameters.listofintegerparameter import ListOfIntegerParameter
 
 from ccai.arcli.model.fields.argfield import ArgField
 from ccai.arcli.model.fields.optionfield import OptionField, OptionMode
@@ -196,6 +198,33 @@ class ProgressiveOptionParser:
             
             self._index_cursor += 1
 
+    def _is_negative_number_value(self, optfield: OptionField, next_arg: str, flags_lookup_table: Dict[str, OptionField]) -> bool:
+        """
+            Determine if a '-' prefixed token is a negative number given as the value of an
+            option that expects a number (``--offset -5``).
+
+            The token is only taken as a value when the option's parameter type is an integer
+            type, the token is a '-' followed by decimal digits, and the token is not itself a
+            registered flag of the command.
+
+            :param optfield: The option field that is waiting for its value.
+            :param next_arg: The command-line component that follows the option flag.
+            :param flags_lookup_table: The flags registered for the command being parsed.
+
+            :returns: True when ``next_arg`` should be consumed as the option's value.
+        """
+        is_number_value = False
+
+        expects_number = isinstance(optfield.ptype, type) and issubclass(optfield.ptype, (IntegerParameter, ListOfIntegerParameter))
+
+        if expects_number and next_arg not in flags_lookup_table:
+            digits = next_arg[1:]
+            if len(digits) > 0 and digits.isdecimal():
+                is_number_value = True
+
+        rtnval = is_number_value
+        return rtnval
+
     def _read_option_from_tokens(self, flags_lookup_table: Dict[str, OptionField]) -> Tuple[str, str]:
 
         nxtarg: str = self._arg_components[self._index_cursor]
@@ -228,7 +257,7 @@ class ProgressiveOptionParser:
                     # For other option types, we need to consume the next argument
                     if self._index_cursor + 1 < len(self._arg_components):
                         next_arg = self._arg_components[self._index_cursor + 1]
-                        if not next_arg.startswith('-'):
+                        if not next_arg.startswith('-') or self._is_negative_number_value(optfield, next_arg, flags_lookup_table):
                             comp_val = next_arg
                             self._index_cursor += 1  # Consume the next argument
                         else:

@@ -31,13 +31,23 @@ def _write_authkey_to_restricted_file(*, path: str, key: str) -> None:
         permissions so the secret does not land in shell history or a
         world-readable file.
 
+        The ``mode`` argument of ``os.open`` only applies when the file is
+        created, so a pre-existing file is restricted with ``fchmod`` before
+        the secret is written.  ``O_NOFOLLOW`` (where the platform has it)
+        refuses to write through a symlink; the open then fails with
+        ``OSError`` (ELOOP).
+
         :param path: The destination file path.
         :param key: The minted auth key to persist.
+
+        :raises: OSError
     """
-    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC
+    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0)
     mode = stat.S_IRUSR | stat.S_IWUSR
     fd = os.open(path, flags, mode)
     try:
+        if hasattr(os, "fchmod"):
+            os.fchmod(fd, mode)
         os.write(fd, key.encode("utf-8"))
         os.write(fd, os.linesep.encode("utf-8"))
     finally:

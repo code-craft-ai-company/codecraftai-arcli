@@ -192,9 +192,10 @@ def Custom(converter: Callable[[str], Any]) -> Type[ParameterBase]:
     class CustomParameter(ParameterBase):
         def _normalize_value(self, val: Any) -> Any:
             if isinstance(val, str):
-                if val.startswith('"') and val.endswith('"'):
-                    val = val[1:-1]
-                elif val.startswith("'") and val.endswith("'"):
+                # Only a value WRAPPED in matching quotes is unwrapped.  A
+                # lone quote character satisfies startswith AND endswith on
+                # its own, and [1:-1] would silently turn it into ''.
+                if len(val) >= 2 and val[0] == val[-1] and val[0] in ('"', "'"):
                     val = val[1:-1]
 
             return val

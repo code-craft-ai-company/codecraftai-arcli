@@ -144,3 +144,13 @@ class ArgField:
         """
         self._token = token
         return
+
+    def reset_token(self):
+        """
+            Clear any token stored by a previous parse so the field starts empty.
+
+            Command objects are long lived (decorated functions, ``CliRunner`` in tests), so
+            the token of one invocation must not leak into the next one.
+        """
+        self._token = None
+        return

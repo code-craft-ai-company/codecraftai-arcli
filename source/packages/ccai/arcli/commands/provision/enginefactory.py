@@ -38,20 +38,41 @@ def build_engine(*, spec: Dict[str, Any]) -> Any:
 
         Honours any factory installed via :func:`set_engine_factory`.
 
+        No package in the suite registers venue provisioners for the
+        ``provision`` commands yet, so without an installed factory there is
+        nothing to build an engine from.  That is reported as a
+        ``ConfigurationError`` naming what is missing, rather than letting
+        ``ProvisioningEngine`` reject an empty registry with an opaque
+        schema error.
+
         :param spec: The parsed spec dictionary.
 
         :returns: A ProvisioningEngine-shaped object.
+
+        :raises: ConfigurationError
     """
     if _engine_factory_override is not None:
         engine = _engine_factory_override(spec=spec)
         rtnval = engine
         return rtnval
 
-    from ccai.provisioning.provisioningengine import ProvisioningEngine
-    from ccai.provisioning.cloudprovisionerregistry import CloudProvisionerRegistry
+    from ccai.errors.exceptions import ConfigurationError
 
-    registry = CloudProvisionerRegistry()
-    engine = ProvisioningEngine(spec=spec, registry=registry)
+    venue_kinds = []
+    venues = spec.get("venues", []) if isinstance(spec, dict) else []
+    if isinstance(venues, list):
+        for venue in venues:
+            if isinstance(venue, dict) and "kind" in venue:
+                kind = str(venue["kind"])
+                if kind not in venue_kinds:
+                    venue_kinds.append(kind)
 
-    rtnval = engine
-    return rtnval
+    kinds_text = ", ".join(venue_kinds) if len(venue_kinds) > 0 else "(none)"
+    err_msg = (
+        "No venue provisioners are registered for the 'provision' commands, so no "
+        "ProvisioningEngine can be built (venue kinds in the spec: {}).  Install an engine "
+        "factory that builds a ProvisioningEngine with a populated CloudProvisionerRegistry "
+        "by calling ccai.arcli.commands.provision.enginefactory.set_engine_factory(factory=...) "
+        "before running the command."
+    ).format(kinds_text)
+    raise ConfigurationError(err_msg)

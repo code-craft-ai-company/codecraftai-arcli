@@ -66,7 +66,12 @@ class TestProvisionCliProperties(unittest.TestCase):
         self._tmp.cleanup()
         return
 
-    @given(segments=st.lists(_PATH_SEGMENT, min_size=1, max_size=4))
+    # A relative path whose first segment starts with '-' (e.g. '--tag/--tag')
+    # is, correctly, parsed as an option flag; such a path must be passed after
+    # the '--' separator.  This property covers paths given as plain arguments,
+    # so the generated path never starts with '-'.
+    @given(segments=st.lists(_PATH_SEGMENT, min_size=1, max_size=4).filter(
+        lambda segs: not segs[0].startswith("-")))
     @settings(max_examples=25, deadline=None,
               suppress_health_check=[HealthCheck.function_scoped_fixture])
     def test_spec_path_argument_accepts_arbitrary_valid_paths(self, segments) -> None:
